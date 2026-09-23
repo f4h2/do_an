@@ -20,6 +20,12 @@
     input { width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border); background: #0d1117; color: var(--text); font-size: 0.85rem; }
     pre { margin: 0; font-size: 0.85rem; line-height: 1.5; white-space: pre-wrap; }
     button { padding: 0.5rem 1rem; border-radius: 6px; border: none; cursor: pointer; background: var(--accent); color: #0d1117; font-weight: 600; }
+    select { width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border); background: #0d1117; color: var(--text); font-size: 0.85rem; }
+    .rec-row { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
+    .rec-row > div { flex: 1 1 140px; }
+    .btn-rec { background: #f85149; }
+    .btn-rec.recording { background: #d29922; }
+    .sub { color: #8b949e; font-size: 0.85rem; }
     a.back { color: var(--accent); text-decoration: none; font-size: 0.9rem; }
     canvas.corr { max-height: 320px; }
     .radar-wrap { display: flex; flex-direction: column; gap: 0.5rem; height: 100%; }
@@ -62,6 +68,23 @@
           <span class="hint">RX tham chiếu</span>
         </div>
       </div>
+    </section>
+
+    <section class="panel">
+      <h2>Ghi tín hiệu thu từ các TX về file</h2>
+      <div class="rec-row">
+        <div><label>File</label><input id="recPath" type="text" value="rx_capture.c64"></div>
+        <div><label>Định dạng</label>
+          <select id="recFmt">
+            <option value="complex64">complex64</option>
+            <option value="sc16">sc16</option>
+          </select>
+        </div>
+        <div><label>Giới hạn (giây, 0 = không)</label><input id="recSeconds" type="number" min="0" step="1" value="0"></div>
+        <div><label>Chỉ ghi burst</label><input id="recBurstsOnly" type="checkbox" style="width:auto;height:1.1rem"></div>
+        <button class="btn-rec" id="btnRec" onclick="toggleRecord()">● Bắt đầu ghi</button>
+      </div>
+      <div class="sub" id="recStatus" style="margin-top:0.6rem">Chưa ghi.</div>
     </section>
 
     <section class="panel grid-3" id="corrCharts"></section>
@@ -253,10 +276,57 @@
       requestAnimationFrame(tickRadar);
     }
 
+    let recBusy = false;
+    async function toggleRecord() {
+      if (recBusy) return;
+      recBusy = true;
+      const btn = document.getElementById('btnRec');
+      btn.disabled = true;
+      try {
+        const cur = window._recState || {};
+        const isRec = cur.enabled && !cur.done;
+        let body;
+        if (isRec) {
+          body = { action: 'stop' };
+        } else {
+          body = {
+            action: 'start',
+            path: document.getElementById('recPath').value || 'rx_capture.c64',
+            fmt: document.getElementById('recFmt').value,
+            seconds: +document.getElementById('recSeconds').value || 0,
+            bursts_only: document.getElementById('recBurstsOnly').checked,
+          };
+        }
+        await fetch('/api/record', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      } catch (e) { console.warn(e); }
+      btn.disabled = false;
+      recBusy = false;
+    }
+
+    function updateRecordUI(rec) {
+      window._recState = rec || {};
+      const btn = document.getElementById('btnRec');
+      const st = document.getElementById('recStatus');
+      if (!btn || !st) return;
+      const isRec = !!(rec && rec.enabled && !rec.done);
+      btn.textContent = isRec ? '■ Dừng ghi' : '● Bắt đầu ghi';
+      btn.classList.toggle('recording', isRec);
+      ['recPath', 'recFmt', 'recSeconds', 'recBurstsOnly'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = isRec;
+      });
+      if (!rec || (!rec.enabled && !rec.samples)) { st.textContent = 'Chưa ghi.'; return; }
+      const secs = (rec.seconds ?? 0).toFixed(2);
+      const mb = ((rec.samples ?? 0) * (rec.fmt === 'sc16' ? 4 : 8) / 1e6).toFixed(1);
+      const tag = isRec ? '● Đang ghi' : (rec.done ? '■ Đã dừng' : '—');
+      st.textContent = `${tag}  ·  ${rec.path ?? ''}  ·  ${rec.fmt ?? ''}${rec.bursts_only ? ' (chỉ burst)' : ''}  ·  ${rec.samples ?? 0} mẫu (${secs}s, ~${mb} MB)`;
+    }
+
     async function poll() {
       try {
         const r = await fetch('/api/status');
         const s = await r.json();
+        updateRecordUI(s.record);
         if (s.coords && !document.getElementById('TX1_lat')) buildCoordForm(s.coords);
         if (charts.length !== s.corr.length) initCharts(s.corr.length);
         s.corr.forEach((c, i) => {
