@@ -158,8 +158,12 @@ conda activate gnss_env
 # Phát vô hạn: burst 20 ms, nghỉ 80 ms (duty 20%), PRN 11–20
 python phat_tin_hieu_bladerf_burst.py \
     --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed \
-    --freq_hz 433e6 --prn_start 11 --prn_end 20 \
+    --freq_hz 433e6 --prn_start 11 --prn_end 15 \
     --burst_ms 20 --gap_ms 80 --num_bursts 0
+    
+python phat_tin_hieu_bladerf_14_09_2026.py \
+    --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed \
+    --freq_hz 433e6 --prn_start 11 --prn_end 15 
 
 # Chỉ phát 100 burst rồi dừng
 python phat_tin_hieu_bladerf_burst.py --serial <SER> --freq_hz 433e6 \
@@ -353,3 +357,15 @@ Tốc độ ghi ≈ `fs × 8 B/s` (complex64) hoặc `fs × 4 B/s` (sc16):
 Với bản burst, `--record_bursts_only on` giảm dung lượng theo đúng duty cycle
 (vd burst 20 ms / gap 80 ms → còn ~20%). Nên đặt `--record_seconds` khi chạy
 lâu.
+
+
+ python phat_tin_hieu_bladerf_14_09_2026.py --freq_hz 433e6 --prn_start 11 --prn_end 15 
+
+
+
+# Mỗi TX (cùng số PRN)
+python phat_tin_hieu_bladerf_14_10_2026.py --serial 9d1755063f78cde4c2960ba35600ceb5 --freq_hz 433e6 --prn_start 11 --prn_end 15
+
+# Máy thu
+python web_newton_server_14_10_2026.py --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed --freq_hz 433e6 \
+    --tx_prn_ranges 11:15,16:20,26:30 --coh_ms 20 --noncoh_n 10 --doppler_search_hz 1000
