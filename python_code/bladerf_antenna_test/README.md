@@ -364,8 +364,14 @@ lâu.
 
 
 # Mỗi TX (cùng số PRN)
-python phat_tin_hieu_bladerf_14_10_2026.py --serial 9d1755063f78cde4c2960ba35600ceb5 --freq_hz 433e6 --prn_start 11 --prn_end 15
+python phat_tin_hieu_bladerf_14_10_2026.py --freq_hz 433e6 --prn_start 11 --prn_end 15 --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed
+
+python phat_tin_hieu_bladerf_14_10_2026.py --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed --freq_hz 433e6 --prn_start 11 --prn_end 15 --tx_gain 73
 
 # Máy thu
-python web_newton_server_14_10_2026.py --serial a0e5ffb5f1c28a2d57f5f5d9d13372ed --freq_hz 433e6 \
-    --tx_prn_ranges 11:15,16:20,26:30 --coh_ms 20 --noncoh_n 10 --doppler_search_hz 1000
+python web_newton_server_14_10_2026.py --freq_hz 433e6 --tx_prn_ranges 11:15,16:20,26:30 --coh_ms 20 --noncoh_n 10 --doppler_search_hz 1000
+
+python web_newton_server_14_10_2026.py --freq_hz 433e6 --tx_prn_ranges 11:15,16:20,26:30 --coh_ms 20 --noncoh_n 10 --doppler_search_hz 1000 --rx_gain 20
+
+
+python web_newton_server_14_10_2026.py --serial 9d1755063f78cde4c2960ba35600ceb5 --freq_hz 433e6 --tx_prn_ranges 11:15,16:20,26:30 --coh_ms 20 --noncoh_n 10 --rx_gain 60 --doppler_search_hz 500

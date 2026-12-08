@@ -235,17 +235,21 @@ class Recorder:
 
 
 def newton_position(tx_xy: np.ndarray, obs: np.ndarray, pos0: np.ndarray | None = None, num_iterations: int = 10) -> np.ndarray:
-    pos = np.zeros(3) if pos0 is None else pos0.astype(float).copy()
+    pos = np.zeros(3) if pos0 is None else np.asarray(pos0, dtype=float).copy()
     n = tx_xy.shape[0]
+    # [SỬA 06-12-2026] Khởi tạo bias đồng hồ từ dữ liệu: pseudorange chứa bias
+    # tuỳ ý (tới hàng trăm km) nên bias=0 là điểm khởi đầu rất xa nghiệm.
+    pos[2] = float(np.mean(obs - np.hypot(tx_xy[:, 0] - pos[0], tx_xy[:, 1] - pos[1])))
     for _ in range(num_iterations):
         dx = tx_xy[:, 0] - pos[0]
         dy = tx_xy[:, 1] - pos[1]
-        geom = np.hypot(dx, dy)
+        geom = np.maximum(np.hypot(dx, dy), 1e-3)
         f_vec = obs - geom - pos[2]
-        denom = np.where(obs != 0, obs, 1.0)
+        # [SỬA 06-12-2026] Đạo hàm của khoảng cách hình học theo x, y là -dx/geom,
+        # -dy/geom. Bản cũ chia cho obs (có bias) -> Newton hội tụ sai khi bias lớn.
         j_mat = np.empty((n, 3), dtype=float)
-        j_mat[:, 0] = -dx / denom
-        j_mat[:, 1] = -dy / denom
+        j_mat[:, 0] = -dx / geom
+        j_mat[:, 1] = -dy / geom
         j_mat[:, 2] = 1.0
         if n == 3:
             delta = np.linalg.solve(j_mat, f_vec)
@@ -307,14 +311,27 @@ class BladeRFReceiver:
         try:
             dev_id = f"*:serial={self._serial}" if self._serial else ""
             b = _bladerf.BladeRF(dev_id) if dev_id else _bladerf.BladeRF()
-        except Exception:
+        except Exception as e:
+            # [SỬA 06-12-2026] Trước đây im lặng -> giao diện trống mà không biết vì sao.
+            print(f"[RX] LỖI: không mở được bladeRF {self._serial or '(tự chọn)'}: {e}\n"
+                  f"     Kiểm tra: bladeRF-cli -p có thấy serial này không / cáp USB / thiết bị đang bị chương trình khác giữ.",
+                  flush=True)
             return
 
         ch = _bladerf.CHANNEL_RX(0)
         b.set_sample_rate(ch, self._fs)
         b.set_frequency(ch, self._freq)
         b.set_bandwidth(ch, self._bw)
+        # Tắt AGC để --rx_gain có hiệu lực (bladeRF 2.0 mặc định có thể bật AGC)
+        try:
+            b.set_gain_mode(ch, _bladerf.GainMode.Manual)
+        except Exception as e:
+            print(f"[RX] không đặt được gain mode manual: {e}")
         b.set_gain(ch, self._gain)
+        try:
+            print(f"[RX] gain thực tế = {b.get_gain(ch)} dB (yêu cầu {self._gain})")
+        except Exception:
+            pass
 
         b.sync_config(
             layout=_bladerf.ChannelLayout.RX_X1,
@@ -361,7 +378,7 @@ class PairCalib:
     dist_rx_tx_b: float = 0.0          # Khoảng cách thật RX→TXb (m)
     dist_tx_tx: float = 0.0            # Khoảng cách giữa 2 TX (m), tham chiếu hình học
     t0_samples: float | None = None    # T0 = (d_a - d_b)/c * fs — chênh lệch mẫu do hình học
-    tau_diff: int | None = None        # τ_a - τ_b đo từ tương quan (samples)
+    tau_diff: float | None = None      # trễ_a - trễ_b đo từ tương quan (samples, dưới-mẫu)
     delta_t_fixed: float | None = None # (τ_a - τ_b) - T0 — bias thời gian còn lại (samples)
     delta_m: float | None = None       # delta_t_fixed đổi ra mét: bias đồng bộ giữa TXa và TXb
 
@@ -584,8 +601,10 @@ def build_app(state: AppState, args: argparse.Namespace) -> Flask:
                 return jsonify({"locked": False})
             for p in state.pairs:
                 p.t0_samples = compute_t0_samples(p, state.fs)
-                # [MỚI] quấn hiệu tau về [-Pc/2, Pc/2) — cùng cách processing_loop tính pseudorange
-                p.tau_diff = int(round(float(wrap_tau_diff(int(state.taus[p.tx_a]) - int(state.taus[p.tx_b]), state.pc))))
+                # [SỬA 06-12-2026] correlate_folded trả tau = -trễ (mod Pc) -> trễ = -tau_frac.
+                # Dùng tau_frac (dưới-mẫu), không làm tròn (làm tròn gây lệch tới ±75 m).
+                delay = -state.tau_frac
+                p.tau_diff = float(wrap_tau_diff(delay[p.tx_a] - delay[p.tx_b], state.pc))
                 # ΔT_fixed (samples) = (tau_a - tau_b) - T0
                 p.delta_t_fixed = float(p.tau_diff) - float(p.t0_samples)
                 p.delta_m = p.delta_t_fixed / state.fs * SPEED_OF_LIGHT
@@ -754,6 +773,11 @@ class BlockSource:
             self.receiver.stop()
 
 
+# Báo cho thread xử lý dừng khi Ctrl+C, để đóng bladeRF ĐÚNG THỨ TỰ trước khi Python thoát
+# (nếu không, daemon thread còn kẹt trong sync_rx của libbladeRF lúc interpreter huỷ -> Segfault).
+SHUTDOWN = threading.Event()
+
+
 def processing_loop(state: AppState, args: argparse.Namespace) -> None:
     fs = state.fs
     pc = state.pc
@@ -773,7 +797,7 @@ def processing_loop(state: AppState, args: argparse.Namespace) -> None:
     reacq_interval_max = max(args.reacquire_bad_chunks, int(30_000 / state.coh_ms))
 
     try:
-        while True:
+        while not SHUTDOWN.is_set():
             block = source.get()
             if block is None:
                 continue
@@ -893,7 +917,10 @@ def processing_loop(state: AppState, args: argparse.Namespace) -> None:
             # Chỉ định vị khi CẢ num_tr TX đều có đỉnh hợp lệ (hệ 3 ẩn cần đủ 3 pt).
             if do_newton and n_valid >= num_tr:
                 # [MỚI] quấn hiệu tau so với TX1 về [-Pc/2, Pc/2) — cùng cách lock_delta_m
-                tau_u = tau_frac[0] + wrap_tau_diff(tau_frac - tau_frac[0], pc)
+                # [SỬA 06-12-2026] trễ = -tau_frac (correlate_folded trả tau = -trễ mod Pc);
+                # dùng +tau_frac làm pseudorange thì càng xa TX càng nhỏ -> vị trí chạy ngược.
+                delay = -tau_frac
+                tau_u = delay[0] + wrap_tau_diff(delay - delay[0], pc)
                 pseudorange = tau_u / fs * SPEED_OF_LIGHT
                 # bù Delta_m để đưa TX2/TX3 về cùng mốc TX1
                 pseudorange = pseudorange + delta_m_by_tx
@@ -1065,7 +1092,15 @@ def main(argv: list[str] | None = None) -> int:
     t.start()
 
     app = build_app(state, args)
-    app.run(host=args.host, port=args.port, debug=False, threaded=True)
+    try:
+        app.run(host=args.host, port=args.port, debug=False, threaded=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        print("[EXIT] Đang dừng RX và đóng bladeRF...", flush=True)
+        SHUTDOWN.set()
+        t.join(timeout=10)
+        print("[EXIT] Đã đóng.", flush=True)
     return 0
 
 

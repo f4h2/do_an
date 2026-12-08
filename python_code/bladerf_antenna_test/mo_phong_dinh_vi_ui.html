@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mô phỏng định vị 3 TX</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an engineering bench tool, exact and calm
+   IDEA a datasheet / test-bench sheet for the 3 TX + 1 RX positioning rig
+   PICTURE the live site map: 3 TX, draggable RX, estimate, trail, error line
+   COLOUR white sheet, cobalt title strip, black ink, pale cobalt zones, pink-red for error
+   TYPE Space Grotesk 600 display + Inter text
+   LAYOUT laptop: map left 60%, live readouts right; table + charts + controls below; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e8ecf8);--mute:light-dark(#5a6275,#9aa3ba);--zone:light-dark(#eef2ff,#121933);--line:light-dark(#d5dcf0,#26305a);--cob:#1240e0;--cob2:light-dark(#1240e0,#7d9bff);--err:light-dark(#d1123f,#ff5c7a);--ok:light-dark(#0b7a4b,#3ddc97);--warn:light-dark(#b45309,#fbbf24)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;margin:0}
+.strip{background:var(--cob);color:#fff;padding:18px max(4vw,16px)}
+.strip h1{font-size:clamp(24px,3.2vw,36px);line-height:1.05}
+.strip p{margin:6px 0 0;opacity:.9;max-width:70ch}
+.wrap{padding:16px max(4vw,16px) 40px;max-width:1300px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--zone);border:1px solid var(--line);border-radius:6px;padding:14px}
+.fig{position:relative;height:min(62vh,560px);min-height:360px;background:var(--bg);border:1px solid var(--line);border-radius:6px;touch-action:none}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.hint{font-size:13px;color:var(--mute);margin-top:6px}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kv{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.kv b{display:block;font:600 clamp(20px,2.4vw,28px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.kv span{font-size:13px;color:var(--mute)}
+.status{padding:8px 10px;border-radius:6px;font-weight:600;margin-bottom:12px;border:1px solid var(--line);background:var(--bg)}
+.status.ok{color:var(--ok)}.status.bad{color:var(--err)}.status.wait{color:var(--warn)}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin:8px 0}
+.ctl label{font-size:14px}
+.ctl output{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.ctl input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--cob2);height:28px}
+select{font:16px Inter,sans-serif;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);min-height:40px;width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{font:600 14px Inter,sans-serif;min-height:42px;padding:0 14px;border-radius:5px;border:1px solid var(--cob2);background:var(--bg);color:var(--cob2);cursor:pointer}
+button.pri{background:var(--cob);color:#fff;border-color:var(--cob)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--cob2);outline-offset:2px}
+button[aria-pressed=true]{background:var(--cob2);color:var(--bg)}
+h2{font-size:19px;margin:22px 0 8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--mute);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.spark{position:relative;height:110px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.spark>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mute);margin:4px 0 0}
+.lower{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.lower{grid-template-columns:minmax(0,1fr)}}
+.note{font-size:13px;color:var(--mute);margin-top:18px;max-width:90ch}
+</style>
+</head>
+<body>
+<div class="strip">
+  <h1>Mô phỏng định vị 3 TX, 1 RX</h1>
+  <p>Kéo chấm RX (hoặc tam giác TX) trên bản đồ. Mọi thông số tính lại 5 lần mỗi giây theo đúng chuỗi xử lý của web_newton_server_14_10_2026.py.</p>
+</div>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="fig" id="map"><svg id="mapsvg" aria-label="Bản đồ TX và RX"></svg></div>
+      <div class="hint">Đen: RX thật · Xanh: vị trí ước lượng (vệt 10 s gần nhất) · Đỏ: sai số · Vòng mờ: điểm hiệu chuẩn</div>
+    </div>
+    <div class="panel">
+      <div class="status wait" id="status">Đang khởi động…</div>
+      <div class="big">
+        <div class="kv"><span>Sai số vị trí</span><b id="kErr">—</b></div>
+        <div class="kv"><span>GDOP</span><b id="kGdop">—</b></div>
+        <div class="kv"><span>RX thật (x, y)</span><b id="kTrue">—</b></div>
+        <div class="kv"><span>Ước lượng (x, y)</span><b id="kEst">—</b></div>
+        <div class="kv"><span>Bias đồng hồ b</span><b id="kBias">—</b></div>
+        <div class="kv"><span>Từ lúc hiệu chuẩn</span><b id="kTcal">—</b></div>
+      </div>
+      <div class="ctl"><label for="ver">Phiên bản code server</label><span></span>
+        <select id="ver"><option value="new">Đã sửa (06-12-2026)</option><option value="old">Cũ (trước 06-12)</option></select></div>
+      <div class="ctl"><label for="clk">Đồng hồ 3 TX</label><span></span>
+        <select id="clk"><option value="0">Chung đồng hồ (10 MHz / GPSDO)</option><option value="0.001">Riêng, lệch 0,001 ppm</option><option value="0.01">Riêng, lệch 0,01 ppm</option><option value="0.1">Riêng, lệch 0,1 ppm</option><option value="0.25">Riêng, lệch 0,25 ppm (bladeRF thường)</option></select></div>
+      <div class="btns">
+        <button class="pri" id="bCal">Khoá Delta_m tại đây</button>
+        <button id="bWalk" aria-pressed="true">Tự đi vòng</button>
+        <button id="bClr">Xoá vết</button>
+        <button id="bRst">Khởi động lại TX</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>Từng máy phát</h2>
+  <div class="scroll"><table id="tab"><thead><tr><th>TX</th><th>Khoảng cách</th><th>SNR/mẫu</th><th>z</th><th>τ đo (mẫu)</th><th>Trễ thật mod Pc</th><th>Pseudorange</th><th>Delta_m</th><th>Trôi đồng hồ</th></tr></thead><tbody></tbody></table></div>
+
+  <div class="lower">
+    <div>
+      <h2>Đỉnh tương quan |corr| theo τ</h2>
+      <div class="grid3" id="corrs"></div>
+      <p class="cap">Đỉnh cao so với nền (z ≥ 8) thì TX đó dùng được. Trục ngang: τ từ 0 đến 9999 mẫu.</p>
+      <h2>Sai số vị trí theo thời gian</h2>
+      <div class="spark" id="errh"><svg id="errsvg"></svg></div>
+      <p class="cap">60 giây gần nhất, thang log. Vạch ngang: 5 m, 50 m, 500 m.</p>
+    </div>
+    <div>
+      <h2>Tín hiệu và hiệu chuẩn</h2>
+      <div class="panel">
+        <div class="ctl"><label for="snr">SNR mỗi mẫu tại 100 m</label><output id="oSnr"></output><input type="range" id="snr" min="-45" max="0" step="1" value="-10"></div>
+        <div class="ctl"><label for="pl">Môi trường</label><span></span>
+          <select id="pl"><option value="2">Thoáng (suy hao 20·log d)</option><option value="3">Trong nhà (30·log d)</option><option value="4">Nhiều vật cản (40·log d)</option></select></div>
+        <div class="ctl"><label for="coh">--coh_ms</label><span></span><select id="coh"><option>5</option><option>10</option><option selected>20</option><option>40</option><option>100</option></select></div>
+        <div class="ctl"><label for="nc">--noncoh_n</label><span></span><select id="nc"><option>1</option><option>5</option><option selected>10</option><option>20</option><option>50</option></select></div>
+        <div class="ctl"><label for="cerr">Sai số khi nhập vị trí RX hiệu chuẩn</label><output id="oCerr"></output><input type="range" id="cerr" min="0" max="50" step="1" value="0"></div>
+        <div class="ctl"><label for="spd">Tốc độ tự đi</label><output id="oSpd"></output><input type="range" id="spd" min="0.5" max="15" step="0.5" value="1.5"></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Mô hình rút gọn: không có phản xạ nhiều đường, FLL bám tần hoàn hảo, 2D. Nhiễu của τ được chỉnh theo mô phỏng DSP đầy đủ (mo_phong_dinh_vi.py): SNR −10 dB tại 100 m cho sai số khoảng 2–5 m. Tọa độ TX lấy từ build_default_coords(), gốc tại TX1. τ đo theo quy ước của correlate_folded: τ = −trễ (mod Pc).</p>
+</div>
+<script>
+{
+const C=299792458,FS=2e6,PC=10000;
+const $=id=>document.getElementById(id);
+const tx=[[0,0],[-45.7,314.6],[148.0,99.0]];
+const rx0=[-29.4,166.9];
+let rx=[...rx0],calPt=null,delta=[0,0,0],calT=0,t=0,walk=true,walkS=0;
+let off=[],trail=[],errHist=[],last=null;
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const wrap=x=>((((x+PC/2)%PC)+PC)%PC)-PC/2;
+const mod=x=>((x%PC)+PC)%PC;
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const fmtM=v=>!isFinite(v)?'—':Math.abs(v)>=1e5?(v/1000).toExponential(1)+' km':Math.abs(v)>=1000?(v/1000).toFixed(2)+' km':v.toFixed(1)+' m';
+function resetTx(){off=tx.map(()=>Math.random()*PC);calPt=null;delta=[0,0,0];trail=[]}
+function cfg(){return{ver:$('ver').value,ppm:+$('clk').value,snr:+$('snr').value,n:+$('pl').value,coh:+$('coh').value,nc:+$('nc').value,cerr:+$('cerr').value,spd:+$('spd').value}}
+function solve3(A,b){const M=A.map((r,i)=>[...r,b[i]]);for(let c=0;c<3;c++){let p=c;for(let r=c+1;r<3;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];if(Math.abs(M[c][c])<1e-12)return null;for(let r=0;r<3;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<4;k++)M[r][k]-=f*M[c][k]}}return M.map((r,i)=>r[3]/r[i])}
+function newton(obs,old){const p=[rx0[0],rx0[1],0];if(!old)p[2]=obs.reduce((s,o,i)=>s+o-dist(tx[i],p),0)/3;
+  for(let it=0;it<10;it++){const J=[],f=[];for(let i=0;i<3;i++){const dx=tx[i][0]-p[0],dy=tx[i][1]-p[1],g=Math.max(Math.hypot(dx,dy),1e-3);const den=old?(obs[i]||1):g;J.push([-dx/den,-dy/den,1]);f.push(obs[i]-g-p[2])}
+    const d=solve3(J,f);if(!d||!d.every(isFinite))return null;p[0]+=d[0];p[1]+=d[1];p[2]+=d[2]}return p}
+function gdop(p){const H=tx.map(q=>{const g=Math.max(dist(q,p),1e-3);return[(p[0]-q[0])/g,(p[1]-q[1])/g,1]});const N=[[0,0,0],[0,0,0],[0,0,0]];for(const h of H)for(let i=0;i<3;i++)for(let j=0;j<3;j++)N[i][j]+=h[i]*h[j];
+  let tr=0;for(let k=0;k<3;k++){const e=[0,0,0];e[k]=1;const x=solve3(N,e);if(!x)return Infinity;tr+=x[k]}return Math.sqrt(tr)}
+function measure(c){const M=c.nc,ncoh=c.coh*FS/1000;return tx.map((q,i)=>{
+  const d=dist(q,rx),snrDb=c.snr-10*c.n*Math.log10(Math.max(d,1)/100),rho=10**(snrDb/10)*ncoh;
+  const z=2*Math.sqrt(M)*(Math.sqrt(1+rho)-1)+gauss()*0.6;
+  const drift=(i===0?0:i===1?1:-0.6)*c.ppm*1e-6*FS*t;
+  const delay=d/C*FS+off[i]+drift;
+  const sig=1.6/Math.sqrt(rho*M)+0.004;
+  const tauF=mod(-delay+gauss()*sig);
+  return{d,snrDb,rho,z,delay,tauF,tauI:Math.round(tauF)%PC,drift}})}
+function calibrate(){const c=cfg(),m=measure(c);if(m.some(v=>v.z<8)){setStatus('bad','Không khoá được: thiếu TX có z ≥ 8');return}
+  const ent=[rx[0]+c.cerr,rx[1]];const d0=tx.map(q=>dist(q,ent));delta=[0,0,0];
+  for(const j of[1,2]){const t0=(d0[0]-d0[j])/C*FS;let td;
+    if(c.ver==='old')td=Math.round(wrap(m[0].tauI-m[j].tauI));else td=wrap(-m[0].tauF+m[j].tauF);
+    delta[j]=(td-t0)/FS*C}
+  calPt=[...rx];calT=t;trail=[]}
+function step(){const c=cfg();t+=0.2;
+  if(walk){walkS+=c.spd*0.2;const W=120,H=80,P=2*(W+H);let s=walkS%P;const pts=[[0,0],[W,0],[W,-H],[0,-H],[0,0]];
+    for(let k=0;k<4;k++){const L=k%2?H:W;if(s<=L){const a=pts[k],b=pts[k+1],f=s/L;rx=[rx0[0]+a[0]+(b[0]-a[0])*f,rx0[1]+a[1]+(b[1]-a[1])*f];break}s-=L}}
+  const m=measure(c);let est=null,pr=null,msg;
+  if(!calPt)msg=['wait','Chưa hiệu chuẩn: đặt RX ở điểm đã biết rồi bấm "Khoá Delta_m"'];
+  else if(m.some(v=>v.z<8))msg=['bad','Thiếu TX: có TX z < 8, server không định vị'];
+  else{const tm=m.map(v=>c.ver==='old'?v.tauF:-v.tauF);pr=tm.map((v,i)=>(tm[0]+wrap(v-tm[0]))/FS*C+delta[i]);
+    est=newton(pr,c.ver==='old');
+    if(!est)msg=['bad','Newton phân kỳ (ma trận suy biến)'];}
+  const err=est?dist(est,rx):NaN;
+  if(est){trail.push([...est]);if(trail.length>50)trail.shift();
+    msg=err<10?['ok','Định vị tốt']:err<100?['wait','Định vị được nhưng sai số lớn']:['bad','Định vị sai hoàn toàn']}
+  errHist.push(isFinite(err)?err:null);if(errHist.length>300)errHist.shift();
+  last={m,pr,est,err,c};setStatus(...msg);render()}
+function setStatus(k,s){const e=$('status');e.className='status '+k;e.textContent=s}
+const map=$('mapsvg');let view=null;
+function fitView(){const W=map.clientWidth,H=map.clientHeight,pts=[...tx,rx0];let x0=Math.min(...pts.map(p=>p[0]))-90,x1=Math.max(...pts.map(p=>p[0]))+150,y0=Math.min(...pts.map(p=>p[1]))-90,y1=Math.max(...pts.map(p=>p[1]))+90;
+  const s=Math.min(W/(x1-x0),H/(y1-y0)),cx=(x0+x1)/2,cy=(y0+y1)/2;view={W,H,s,cx,cy}}
+const P=p=>[view.W/2+(p[0]-view.cx)*view.s,view.H/2-(p[1]-view.cy)*view.s];
+const U=(sx,sy)=>[(sx-view.W/2)/view.s+view.cx,-(sy-view.H/2)/view.s+view.cy];
+function drawMap(){if(!view)fitView();const {W,H,s}=view;let h='';
+  const step=s>1.2?25:50,[gx0,gy1]=U(0,0),[gx1,gy0]=U(W,H);
+  for(let x=Math.ceil(gx0/step)*step;x<=gx1;x+=step){const [sx]=P([x,0]);h+=`<line x1="${sx}" y1="0" x2="${sx}" y2="${H}" stroke="var(--line)" stroke-width="${x%100?0.5:1}"/>`;if(!(x%100))h+=`<text x="${sx+3}" y="${H-6}">${x} m</text>`}
+  for(let y=Math.ceil(gy0/step)*step;y<=gy1;y+=step){const [,sy]=P([0,y]);h+=`<line x1="0" y1="${sy}" x2="${W}" y2="${sy}" stroke="var(--line)" stroke-width="${y%100?0.5:1}"/>`;if(!(y%100))h+=`<text x="4" y="${sy-4}">${y} m</text>`}
+  const tp=tx.map(P);h+=`<polygon points="${tp.map(p=>p.join(',')).join(' ')}" fill="var(--cob2)" fill-opacity=".06" stroke="var(--cob2)" stroke-opacity=".35" stroke-dasharray="4 4"/>`;
+  if(calPt){const [cx,cy]=P(calPt);h+=`<circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="var(--mute)" stroke-dasharray="3 3"/><text x="${cx+17}" y="${cy+4}">hiệu chuẩn</text>`}
+  if(trail.length>1){const inV=trail.filter(p=>Math.abs(p[0])<1e5&&Math.abs(p[1])<1e5).map(P);h+=inV.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--cob2)" opacity="${0.15+0.6*i/inV.length}"/>`).join('')}
+  const rp=P(rx);
+  if(last&&last.est){let ep=P(last.est);const outV=ep[0]<-50||ep[0]>W+50||ep[1]<-50||ep[1]>H+50;
+    if(outV){const a=Math.atan2(ep[1]-rp[1],ep[0]-rp[0]);ep=[rp[0]+Math.cos(a)*60,rp[1]+Math.sin(a)*60];h+=`<line x1="${rp[0]}" y1="${rp[1]}" x2="${ep[0]}" y2="${ep[1]}" stroke="var(--err)" stroke-width="2" stroke-dasharray="5 3"/><text x="${ep[0]+6}" y="${ep[1]}" style="fill:var(--err)">ước lượng ngoài bản đồ (${fmtM(last.err)})</text>`}
+    else h+=`<line x1="${rp[0]}" y1="${rp[1]}" x2="${ep[0]}" y2="${ep[1]}" stroke="var(--err)" stroke-width="2"/><circle cx="${ep[0]}" cy="${ep[1]}" r="7" fill="var(--cob2)" stroke="var(--bg)" stroke-width="2"/>`}
+  tx.forEach((q,i)=>{const [x,y]=tp[i];const ok=last?last.m[i].z>=8:true;h+=`<g data-tx="${i}" style="cursor:grab"><polygon points="${x},${y-13} ${x-11},${y+8} ${x+11},${y+8}" fill="${ok?'var(--cob)':'var(--mute)'}" stroke="var(--bg)" stroke-width="2"/><circle cx="${x}" cy="${y}" r="22" fill="transparent"/></g><text x="${x+14}" y="${y-8}" style="fill:var(--ink);font-weight:600">TX${i+1}</text>`});
+  h+=`<g data-rx="1" style="cursor:grab"><circle cx="${rp[0]}" cy="${rp[1]}" r="22" fill="transparent"/><circle cx="${rp[0]}" cy="${rp[1]}" r="8" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/></g><text x="${rp[0]+12}" y="${rp[1]+18}" style="fill:var(--ink);font-weight:600">RX</text>`;
+  map.innerHTML=h}
+let drag=null;
+map.addEventListener('pointerdown',e=>{const g=e.target.closest('[data-tx],[data-rx]');if(!g)return;drag=g.dataset.rx?'rx':+g.dataset.tx;if(drag==='rx'){walk=false;$('bWalk').setAttribute('aria-pressed','false')}map.setPointerCapture(e.pointerId);e.preventDefault()});
+map.addEventListener('pointermove',e=>{if(drag===null)return;const r=map.getBoundingClientRect(),p=U(e.clientX-r.left,e.clientY-r.top);if(drag==='rx')rx=p;else tx[drag]=p;render()});
+map.addEventListener('pointerup',()=>{drag=null});
+function render(){drawMap();if(!last)return;const {m,pr,est,err}=last;
+  $('kErr').textContent=fmtM(err);$('kErr').style.color=!isFinite(err)?'':err<10?'var(--ok)':err<100?'var(--warn)':'var(--err)';
+  $('kGdop').textContent=gdop(rx).toFixed(2);$('kTrue').textContent=`${rx[0].toFixed(0)}, ${rx[1].toFixed(0)} m`;
+  $('kEst').textContent=est?(Math.abs(est[0])<1e5?`${est[0].toFixed(0)}, ${est[1].toFixed(0)} m`:'ngoài bản đồ'):'—';
+  $('kBias').textContent=est?fmtM(est[2]):'—';$('kTcal').textContent=calPt?(t-calT).toFixed(1)+' s':'—';
+  $('tab').tBodies[0].innerHTML=m.map((v,i)=>`<tr><td>TX${i+1}</td><td>${v.d.toFixed(1)} m</td><td>${v.snrDb.toFixed(1)} dB</td><td style="color:${v.z>=8?'var(--ok)':'var(--err)'}">${v.z.toFixed(1)}</td><td>${v.tauF.toFixed(2)}</td><td>${mod(v.delay).toFixed(2)}</td><td>${pr?fmtM(pr[i]):'—'}</td><td>${calPt?fmtM(delta[i]):'—'}</td><td>${fmtM(v.drift/FS*C)}</td></tr>`).join('');
+  drawCorr(m);drawErr()}
+function drawCorr(m){const box=$('corrs');if(box.children.length!==3)box.innerHTML=[0,1,2].map(i=>`<div><div class="spark"><svg id="cs${i}"></svg></div><p class="cap" id="cc${i}"></p></div>`).join('');
+  m.forEach((v,i)=>{const s=$('cs'+i),W=s.clientWidth,H=s.clientHeight,n=120,peak=Math.sqrt(1+v.rho),top=Math.max(peak,3)*1.08;let d='';
+    for(let k=0;k<=n;k++){const x=k/n*W;let y=1+Math.abs(gauss())*0.35;d+=(k?'L':'M')+x.toFixed(1)+','+(H-6-(y/top)*(H-16)).toFixed(1)}
+    const px=v.tauF/PC*W,py=H-6-(peak/top)*(H-16);
+    s.innerHTML=`<path d="${d}" fill="none" stroke="var(--mute)" stroke-width="1"/><line x1="${px}" y1="${H-6}" x2="${px}" y2="${py}" stroke="${v.z>=8?'var(--cob2)':'var(--err)'}" stroke-width="2.5"/><circle cx="${px}" cy="${py}" r="4" fill="${v.z>=8?'var(--cob2)':'var(--err)'}"/>`;
+    $('cc'+i).textContent=`TX${i+1}: τ = ${v.tauF.toFixed(1)}, z = ${v.z.toFixed(1)}`})}
+function drawErr(){const s=$('errsvg'),W=s.clientWidth,H=s.clientHeight,lo=Math.log10(0.5),hi=Math.log10(1e6);const Y=v=>H-6-(Math.log10(Math.max(v,0.5))-lo)/(hi-lo)*(H-12);let h='';
+  for(const r of[5,50,500]){h+=`<line x1="0" x2="${W}" y1="${Y(r)}" y2="${Y(r)}" stroke="var(--line)"/><text x="4" y="${Y(r)-3}">${r} m</text>`}
+  let d='',pen=false;errHist.forEach((v,i)=>{const x=W-(errHist.length-1-i)/299*W;if(v==null){pen=false;return}d+=(pen?'L':'M')+x.toFixed(1)+','+Y(v).toFixed(1);pen=true});
+  s.innerHTML=h+`<path d="${d}" fill="none" stroke="var(--err)" stroke-width="1.6"/>`}
+$('bCal').onclick=calibrate;
+$('bWalk').onclick=()=>{walk=!walk;$('bWalk').setAttribute('aria-pressed',String(walk))};
+$('bClr').onclick=()=>{trail=[];errHist=[]};
+$('bRst').onclick=()=>{resetTx();setStatus('wait','TX khởi động lại: độ lệch đồng hồ đã đổi, cần khoá lại Delta_m')};
+const outs=()=>{$('oSnr').textContent=$('snr').value+' dB';$('oCerr').textContent=$('cerr').value+' m';$('oSpd').textContent=$('spd').value+' m/s'};
+['snr','cerr','spd'].forEach(id=>$(id).addEventListener('input',outs));
+$('ver').addEventListener('change',()=>{calPt=null;trail=[];setStatus('wait','Đổi phiên bản code: cần khoá lại Delta_m')});
+const ro=new ResizeObserver(()=>{view=null;render()});ro.observe(map);
+outs();resetTx();rx=[...rx0];calibrate();step();setInterval(step,200);
+}
+</script>
+</body>
+</html>
